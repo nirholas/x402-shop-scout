@@ -1,7 +1,7 @@
 {
   "name": "x402-shop-scout",
   "version": "0.1.0",
-  "description": "Live marketplace intelligence over eBay Browse — listings search and is-this-a-deal verdicts",
+  "description": "eBay listing search and is-this-a-deal verdicts for AI agents over x402, $0.002 per call in USDC on Solana or Base. Fixture data until eBay credentials are set.",
   "license": "Apache-2.0",
   "author": "nirholas <nichxbt@gmail.com>",
   "type": "module",
@@ -15,19 +15,19 @@
   },
   "keywords": [
     "x402",
-    "micropayments",
+    "http-402",
     "usdc",
     "solana",
     "base",
-    "ai-agents",
-    "agentic-commerce",
-    "http-402",
     "ebay",
-    "marketplace",
+    "ebay-api",
     "price-comparison",
-    "resale",
     "deal-finder",
-    "shopping"
+    "marketplace",
+    "ai-agents",
+    "micropayments",
+    "express",
+    "typescript"
   ],
   "scripts": {
     "dev": "tsx src/server.ts",

@@ -10,7 +10,7 @@ cd x402-shop-scout
 npm install
 ```
 
-Node 18+ is required (the server uses the built-in `fetch`).
+Node `^22.20.0` or `>=24.5.0` is required (see `engines` in package.json).
 
 ## 2. Configure (optional)
 
@@ -237,6 +237,7 @@ Testnet USDC is fine for development. For real money:
 NETWORK=base                                   # EVM rail → Base mainnet
 FACILITATOR_URL=https://facilitator.payai.network   # x402.org only settles base-sepolia
 SOLANA_NETWORK=mainnet-beta                    # already the default
+SOLANA_FEE_PAYER=CjNFTjvBhbJJd2B5ePPMHRLx1ELZpa8dwQgGL727eKww   # PayAI sponsor for mainnet; the default is its devnet one
 SOLANA_RPC_URL=https://your-dedicated-rpc      # the public RPC is rate-limited
 PAY_TO_ADDRESS=0xYourEvmAddress
 SOLANA_PAY_TO_ADDRESS=YourSolanaAddress

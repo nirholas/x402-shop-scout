@@ -3,8 +3,35 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>x402-shop-scout — Ask the secondhand market what something is worth — live eBay listings plus a priced verdict on whether a given listing is actually a deal.</title>
-<meta name="description" content="Live marketplace intelligence over eBay Browse — listings search and is-this-a-deal verdicts Paid per request with x402 micropayments — USDC on Base or Solana.">
+<title>x402-shop-scout: eBay listings search and deal verdicts for AI agents, paid per call over x402</title>
+<meta name="description" content="x402-shop-scout is a self-hosted server that sells eBay listing search and is-this-a-deal verdicts to AI agents over x402, $0.002 per call in USDC on Solana or Base. It serves fixture data until you add eBay API keys.">
+<link rel="canonical" href="https://nirholas.github.io/x402-shop-scout/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="x402-shop-scout">
+<meta property="og:title" content="x402-shop-scout: eBay listings search and deal verdicts for AI agents, paid per call over x402">
+<meta property="og:description" content="x402-shop-scout is a self-hosted server that sells eBay listing search and is-this-a-deal verdicts to AI agents over x402, $0.002 per call in USDC on Solana or Base. It serves fixture data until you add eBay API keys.">
+<meta property="og:url" content="https://nirholas.github.io/x402-shop-scout/">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="x402-shop-scout: eBay listings search and deal verdicts for AI agents, paid per call over x402">
+<meta name="twitter:description" content="x402-shop-scout is a self-hosted server that sells eBay listing search and is-this-a-deal verdicts to AI agents over x402, $0.002 per call in USDC on Solana or Base. It serves fixture data until you add eBay API keys.">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareSourceCode",
+  "name": "x402-shop-scout",
+  "description": "Express and TypeScript server that sells eBay Browse listing search and deal verdicts (item total cost against the median of comparable listings) to AI agents, paid per call in USDC on Solana or Base over x402. Fixture data without eBay credentials.",
+  "codeRepository": "https://github.com/nirholas/x402-shop-scout",
+  "url": "https://nirholas.github.io/x402-shop-scout/",
+  "programmingLanguage": "TypeScript",
+  "license": "https://www.apache.org/licenses/LICENSE-2.0",
+  "author": {
+    "@type": "Person",
+    "name": "nirholas",
+    "url": "https://github.com/nirholas"
+  }
+}
+</script>
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
 <style>
   :root {
     --accent: #0052ff;
@@ -68,9 +95,9 @@
 <div class="wrap">
 
 <header class="hero">
-  <div class="badge">x402 · USDC on Base + Solana</div>
+  <div class="badge">x402 · USDC on Solana + Base</div>
   <h1>x402-shop-scout</h1>
-  <p class="tagline">Ask the secondhand market what something is worth — live eBay listings plus a priced verdict on whether a given listing is actually a deal.</p>
+  <p class="tagline">Ask the secondhand market what something is worth, live eBay listings plus a priced verdict on whether a given listing is actually a deal.</p>
   <div class="cta">
     <a class="btn primary" href="https://github.com/nirholas/x402-shop-scout">GitHub</a>
     <a class="btn ghost" href="tutorial.md">Tutorial</a>
@@ -88,12 +115,12 @@ npm run dev   <span style="color:#7d8a9c"># http://localhost:4022</span></code><
     <table>
       <tr><th>Route</th><th>Price</th><th>What you get back</th></tr>
       <tr><td><code>GET /search</code></td><td class="price">$0.002</td><td>normalized listings with price, shipping cost, condition, seller feedback, location and URL</td></tr>
-      <tr><td><code>GET /deal-check/:itemId</code></td><td class="price">$0.002</td><td>a verdict (`great-deal` … `overpriced`), the comparable sample, median/mean total cost, delta, percentage, and plain-English reasoning</td></tr>
+      <tr><td><code>GET /deal-check/:itemId</code></td><td class="price">$0.002</td><td>a verdict (<code>great-deal</code> … <code>overpriced</code>), the comparable sample, median/mean total cost, delta, percentage, and plain-English reasoning</td></tr>
       <tr><td><code>GET /health</code></td><td>free</td><td>Liveness, data source, configured rails</td></tr>
       <tr><td><code>GET /.well-known/x402</code></td><td>free</td><td>Machine-readable discovery manifest</td></tr>
     </table>
   </div>
-  <p>Every paid route returns the purchased artifact <strong>in the 200 body</strong> — nothing is deferred to a webhook or a second fetch.</p>
+  <p>Every paid route returns the purchased artifact <strong>in the 200 body</strong>, nothing is deferred to a webhook or a second fetch.</p>
 </section>
 
 <section>
@@ -111,17 +138,17 @@ npm run dev   <span style="color:#7d8a9c"># http://localhost:4022</span></code><
 
 <section>
   <h2>Two rails, one challenge</h2>
-  <p>Pay in USDC on Base or Solana — your client picks. The 402 body always lists both.</p>
+  <p>Pay in USDC on Solana or Base. Your client picks. The 402 body lists both. They use separate facilitators: Solana defaults to PayAI, Base to x402.org, which settles only <code>base-sepolia</code>. The default Solana fee payer is a devnet sponsor, so set <code>SOLANA_FEE_PAYER</code> (or <code>SOLANA_NETWORK=devnet</code>) as described in the README.</p>
   <div class="rails">
-    <div class="rail">
-      <h3>EVM · Base</h3>
-      <p>USDC on <code>base-sepolia</code> (or <code>base</code>). The wallet signs an EIP-3009 authorization locally — no server round-trip.</p>
-      <div class="addr">0x40252CFDF8B20Ed757D61ff157719F33Ec332402</div>
-    </div>
     <div class="rail">
       <h3>Solana</h3>
       <p>USDC SPL transfer on <code>solana</code>. A facilitator sponsor pays the SOL network fee, so buyers need only USDC. Helpers at <code>/api/x402-checkout</code> build and wrap the transaction.</p>
       <div class="addr">WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW</div>
+    </div>
+    <div class="rail">
+      <h3>EVM · Base</h3>
+      <p>USDC on <code>base-sepolia</code> (or <code>base</code>). The wallet signs an EIP-3009 authorization locally, no server round-trip.</p>
+      <div class="addr">0x40252CFDF8B20Ed757D61ff157719F33Ec332402</div>
     </div>
   </div>
 </section>
@@ -144,7 +171,7 @@ const verdict = await (await payFetch(
 )).json();
 
 console.log(verdict.verdict, verdict.reasoning);   // "good-deal", "Item total cost ..."</code></pre>
-  <p>Live eBay data is used when `EBAY_CLIENT_ID` + `EBAY_CLIENT_SECRET` (or a raw `EBAY_OAUTH_TOKEN`) are set — a free developer account at developer.ebay.com. Without them the service answers from a deterministic fixture marketplace of 15 listings across five product families and labels every response `"source": "fixture"`. The verdict logic is identical in both modes; only the listing corpus changes.</p>
+  <p>Live eBay data is used when <code>EBAY_CLIENT_ID</code> + <code>EBAY_CLIENT_SECRET</code> (or a raw <code>EBAY_OAUTH_TOKEN</code>) are set, a free developer account at developer.ebay.com. Without them the service answers from a deterministic fixture marketplace of 19 listings across five product families and labels every response <code>"source": "fixture"</code>. The verdict logic is identical in both modes; only the listing corpus changes.</p>
 </section>
 
 <section>
