@@ -97,7 +97,11 @@ export async function ebayGetItem(itemId: string): Promise<Listing> {
       "X-EBAY-C-MARKETPLACE-ID": MARKETPLACE,
     },
   });
-  if (!res.ok) throw new Error(`eBay get item failed: ${res.status} ${await res.text()}`);
+  if (!res.ok) {
+    const err = new Error(`eBay get item failed: ${res.status} ${await res.text()}`);
+    if (res.status === 404) (err as Error & { status?: number }).status = 404;
+    throw err;
+  }
   const it = (await res.json()) as EbayItemSummary;
   return mapItem(it);
 }
