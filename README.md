@@ -13,7 +13,7 @@ npm run dev          # listens on :4022
 With no eBay credentials the server answers from a built-in fixture set of 19 listings and marks every response `"source": "fixture"`. See "What is real and what is a fixture" below. Ask for a search without paying and read the 402 challenge:
 
 ```bash
-curl -s 'http://localhost:4022/search?q=nintendo%20switch%20oled' | jq '.accepts[] | {network, maxAmountRequired, payTo}'
+curl -s 'http://localhost:4022/search?q=nintendo%20switch%20oled' | jq '.accepts[] | {network, amount, payTo}'
 ```
 
 To pay, use the bundled client with a Base Sepolia wallet that holds test USDC:
@@ -22,7 +22,7 @@ To pay, use the bundled client with a Base Sepolia wallet that holds test USDC:
 PRIVATE_KEY=0xYourTestKey npm run client     # SHOP_SCOUT_URL overrides http://localhost:4022
 ```
 
-The bundled client signs the EVM (EIP-3009) rail. A Solana agent signs an SPL `transferChecked` to the Solana `payTo`, with `extra.feePayer` as the transaction fee payer, and retries with the `X-PAYMENT` header.
+The bundled client signs the EVM (EIP-3009) rail. A Solana agent signs an SPL `transferChecked` to the Solana `payTo`, with `extra.feePayer` as the transaction fee payer, and retries with the `PAYMENT-SIGNATURE` header.
 
 ## API
 
@@ -33,7 +33,7 @@ The bundled client signs the EVM (EIP-3009) rail. A Solana agent signs an SPL `t
 | `GET /health` | free | none | Liveness, the active `source` (`ebay` or `fixture`) and the active rails. |
 | `GET /.well-known/x402` | free | none | Discovery manifest. |
 
-Every paid response also carries a `payment` receipt (rail, network, transaction, payer). Details: [docs/api.md](docs/api.md), [openapi.json](openapi.json), [skill.md](skill.md).
+Every paid response also carries a `payment` receipt (rail, network, payer, amount; `transaction` is `null` there because the route settles after answering, and the hash is in the `PAYMENT-RESPONSE` header). Details: [docs/api.md](docs/api.md), [openapi.json](openapi.json), [skill.md](skill.md).
 
 ## How the verdict is computed
 
@@ -51,17 +51,18 @@ Live comparables come from a second eBay search using the first six words of the
 
 ## Payment rails
 
-Every paid route answers an unpaid request with one `402` whose `accepts` array lists both rails (the Base entry, then the Solana entry). The client picks one. The server holds no key and never pays gas. The two rails use different facilitators.
+The service speaks x402 v2. Every paid route answers an unpaid request with one `402`: the `PaymentRequired` object goes out in the `PAYMENT-REQUIRED` header (base64) and as the body, and its `accepts` array lists both rails (the Base entry, then the Solana entry) with CAIP-2 network ids and the price in `amount`. The client picks one and retries with a `PAYMENT-SIGNATURE` header; the settlement comes back in `PAYMENT-RESPONSE`. v1 clients that send `X-PAYMENT` get a 402 asking them to upgrade. The server holds no key and never pays gas.
 
-| rail | default network | other network | `payTo` env | facilitator env (default) |
-|---|---|---|---|---|
-| Solana (SPL `transferChecked`) | `solana` (mainnet) | `SOLANA_NETWORK=devnet` for `solana-devnet` | `SOLANA_PAY_TO_ADDRESS` | `SOLANA_FACILITATOR_URL` (`https://facilitator.payai.network`) |
-| Base (EIP-3009) | `base-sepolia` | `NETWORK=base` for mainnet | `PAY_TO_ADDRESS` | `FACILITATOR_URL` (`https://x402.org/facilitator`) |
+| rail | default network | other network | `payTo` env |
+|---|---|---|---|
+| Base (EIP-3009) | `eip155:84532` (Base Sepolia) | `NETWORK=base` (or `eip155:8453`) for mainnet | `PAY_TO_ADDRESS` |
+| Solana (SPL `transferChecked`) | follows `NETWORK`: `solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1` (Devnet) with Base Sepolia, `solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp` (mainnet) with Base | `SOLANA_NETWORK=devnet` or `mainnet-beta` (or a CAIP-2 id) | `SOLANA_PAY_TO_ADDRESS` |
 
-Read this before taking real money (facilitators checked on 2026-12-10 against their `/supported` lists):
+Both rails default to testnets, and one facilitator settles both:
 
-- **Base mainnet needs a different facilitator.** `x402.org/facilitator` lists only `base-sepolia` and `solana-devnet`. For `NETWORK=base`, set `FACILITATOR_URL=https://facilitator.payai.network`, which lists `base`.
-- **The default `SOLANA_FEE_PAYER` is a devnet sponsor.** The default Solana network is mainnet, but the default fee payer (`2wKupLR9q6wXYppw8Gr2NvWxKBUqm4PPJKkQfoxHDBg4`) is PayAI's sponsor for `solana-devnet`. For mainnet set `SOLANA_FEE_PAYER=CjNFTjvBhbJJd2B5ePPMHRLx1ELZpa8dwQgGL727eKww`, its sponsor for `solana`. For devnet, set `SOLANA_NETWORK=devnet`.
+- **`FACILITATOR_URL`** defaults to `https://x402.org/facilitator` when both rails are testnets (it settles only Base Sepolia and Solana Devnet) and to `https://facilitator.payai.network` otherwise (free, no key, settles Base and Solana mainnet). At startup the server reads the facilitator's `/supported` list and leaves out any rail it cannot settle, with a log line.
+- **The Solana fee payer comes from the facilitator.** The 402's `extra.feePayer` is the one the facilitator publishes for the network served, so it always matches. The buyer needs USDC but no SOL.
+- **You are charged only for answers below 400.** The server verifies the payment, runs the route, and settles only if the route answered below 400. If settlement fails, you get a 402 instead of the answer.
 - **Default `payTo` addresses are the suite's, not yours.** Unless you set `PAY_TO_ADDRESS` and `SOLANA_PAY_TO_ADDRESS`, payments go to the addresses hard-coded in `src/payments.ts`. The boot log says so.
 
 ## Configuration
@@ -74,9 +75,8 @@ Read this before taking real money (facilitators checked on 2026-12-10 against t
 | `EBAY_MARKETPLACE_ID` | `EBAY_US` | eBay marketplace, for example `EBAY_GB` or `EBAY_DE`. |
 | `EBAY_BASE_URL` | `https://api.ebay.com` | Point at eBay's sandbox host. |
 | `PUBLIC_BASE_URL` | request host | Origin used for the `resource` field in the 402. |
-| `NETWORK`, `SOLANA_NETWORK` | `base-sepolia`, `mainnet-beta` | Networks to advertise. |
-| `FACILITATOR_URL`, `SOLANA_FACILITATOR_URL` | x402.org, PayAI | Per-rail verify and settle. |
-| `SOLANA_FEE_PAYER` | PayAI devnet sponsor | Advertised as `extra.feePayer`. |
+| `NETWORK`, `SOLANA_NETWORK` | `base-sepolia`; Solana follows `NETWORK` (Devnet) | Networks to advertise (v1 names or CAIP-2 ids). |
+| `FACILITATOR_URL` | x402.org on testnets, PayAI on mainnet | Verifies and settles both rails; supplies the Solana fee payer. |
 | `PAY_TO_ADDRESS`, `SOLANA_PAY_TO_ADDRESS` | suite addresses | Where the USDC goes. |
 
 ## What is real and what is a fixture
@@ -105,11 +105,11 @@ In live mode, the 25 results of a search on the item's first six title words, mi
 
 ### Am I charged if the item does not exist or the query is empty?
 
-Yes. The paywall verifies and settles the payment before the handler runs, so a 400 for a missing `q`, a 404 for an unknown item, or a 502 from eBay does not refund the call. Check inputs on the client first.
+No. The paywall verifies the payment, runs the route, and settles only if it answered below 400, so a 400 for a missing `q`, a 404 for an unknown item, or a 502 from eBay is not charged.
 
 ### Which networks and wallets work?
 
-USDC on Solana (SPL) and USDC on Base (EIP-3009). Defaults are Solana mainnet and Base Sepolia, and the default Solana fee payer is a devnet sponsor. See "Payment rails" for the settings that make each network settle.
+USDC on Solana (SPL) and USDC on Base (EIP-3009). Both default to testnets (Solana Devnet and Base Sepolia); `NETWORK=base` switches both to mainnet. See "Payment rails".
 
 ### How do item ids with a pipe character work?
 

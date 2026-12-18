@@ -14,11 +14,11 @@ An Express and TypeScript server that sells eBay listing search and deal verdict
 ## Repository layout
 
 - `src/server.ts`: Express app, route prices and handlers (`/search`, `/deal-check/**`, free `/health` and discovery).
-- `src/payments.ts`: dual-rail x402 paywall. Settles payment before the handler runs. Solana and Base use separate facilitators.
+- `src/payments.ts`: dual-rail x402 v2 paywall. Verifies the payment, runs the handler, and settles only if it answered below 400. `src/x402.ts` is the shared protocol layer (headers, CAIP-2 networks, facilitator client) on the official `@x402/*` packages; one facilitator settles both rails.
 - `src/service.ts`: source selection (`ebay` or `fixture`), search, and the deal verdict math.
 - `src/ebay.ts`: eBay Browse API client (OAuth client credentials or a raw token).
 - `src/fixtures.ts`: the 19 fixture listings and the fixture comparables rule.
-- `src/schemas.ts`: route schemas for the 402 `outputSchema`, generated from `openapi.json`.
+- `src/schemas.ts`: route schemas for the 402's Bazaar extension (`extensions.bazaar`), generated from `openapi.json`.
 - `tests/ebay.test.ts`: tests with a stubbed `fetch`.
 - `public/` is served by the app. `docs/` is the GitHub Pages site. They are different files.
 - `plugins/x402-shop-scout/`: Claude Code plugin skill. `vendor/bigint-buffer/`: patched dependency used by an override.
@@ -37,15 +37,15 @@ npm install
 | dev server | `npm run dev` |
 | build / start | `npm run build`, `npm start` |
 | typecheck | `npm run typecheck` |
-| tests | `npm test` (Node built-in runner, Node 22.7 or newer for type stripping) |
+| tests | `npm test` (Node built-in runner; TypeScript type stripping is on by default in the supported Node versions) |
 | paying client | `PRIVATE_KEY=0x... npm run client` |
 
 Run the commands above before you consider a change finished. If a command fails on code you did not touch, say so in your report instead of silently skipping it.
 
 ## Facts to keep true
 
-- The paywall settles payment before the handler runs, so a 400, 404 or 502 after payment is not refunded.
-- `FACILITATOR_URL` is the Base facilitator, `SOLANA_FACILITATOR_URL` the Solana one. The default Solana fee payer is PayAI's devnet sponsor while the default Solana network is mainnet.
+- The paywall settles payment only after the handler answers below 400, so a 400, 404 or 502 is not charged. Keep the docs saying so.
+- `FACILITATOR_URL` settles both rails (x402.org on testnets, PayAI on mainnet) and supplies the Solana fee payer. Both rails default to testnets: Base Sepolia, and Solana Devnet (Solana follows `NETWORK`).
 - `source` in every response says whether it came from eBay or from fixtures. Never present fixture data as live.
 
 ## Conventions

@@ -73,8 +73,8 @@ Returns normalized listings with price, shipping cost, condition, seller feedbac
   "payment": {
     "success": true,
     "rail": "evm",
-    "network": "base-sepolia",
-    "transaction": "0x9c1f…",
+    "network": "eip155:84532",
+    "transaction": null,
     "payer": "0xA11ce…",
     "amount": "2000",
     "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
@@ -153,11 +153,11 @@ Returns a verdict (`great-deal` … `overpriced`), the comparable sample, median
   "payment": {
     "success": true,
     "rail": "solana",
-    "network": "solana",
-    "transaction": "5xkQ…",
+    "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",
+    "transaction": null,
     "payer": "9wFh…",
     "amount": "2000",
-    "asset": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    "asset": "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU",
     "resource": "http://localhost:4022/deal-check/v1|120002|0"
   }
 }
@@ -172,25 +172,32 @@ Returns a verdict (`great-deal` … `overpriced`), the comparable sample, median
 
 ## Payment
 
-This service speaks **x402** (HTTP 402 payment protocol, <https://x402.org>). **Pay in USDC on Base or Solana — your client picks the rail.**
+This service speaks **x402 v2** (HTTP 402 payment protocol, <https://x402.org>). **Pay in USDC on Base or Solana — your client picks the rail.**
 
-1. Call the endpoint normally. With no `X-PAYMENT` header you get `402` and a JSON body with an `accepts` array holding **both** rails.
-2. Pick a rail, produce a payment for it, and retry the identical request with the base64 `X-PAYMENT` header.
-3. You get `200` with the artifact **in the response body**, plus an `X-PAYMENT-RESPONSE` header carrying the settlement receipt (tx hash / signature + rail). The same receipt is echoed in the body's `payment` field.
+1. Call the endpoint normally. With no `PAYMENT-SIGNATURE` header you get `402` with the `PaymentRequired` object in the `PAYMENT-REQUIRED` header (base64) and as the JSON body. Its `accepts` array holds **both** rails (CAIP-2 networks, price in USDC atomic units in `amount`); `extensions.bazaar` describes how to call the route.
+2. Pick a rail, produce a payment for it, and retry the identical request with the base64 `PAYMENT-SIGNATURE` header.
+3. You get `200` with the artifact **in the response body**, plus a `PAYMENT-RESPONSE` header carrying the settlement (`success`, `transaction`, `network`, `payer`). The body's `payment` field echoes the payment (rail, network, payer, amount, asset). On routes that settle after answering, the body's `payment.transaction` is `null` (the answer is built before settlement); the hash is in `PAYMENT-RESPONSE`.
 
-| Rail | Network | Asset | payTo | Facilitator |
-|---|---|---|---|---|
-| EVM | `base-sepolia` (or `base`) | USDC `0x036CbD53842c5426634e7929541eC2318f3dCF7e` | `0x40252CFDF8B20Ed757D61ff157719F33Ec332402` | `https://x402.org/facilitator` |
-| Solana | `solana` | USDC `EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v` | `WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW` | `https://facilitator.payai.network` |
+When you are charged:
 
-Pay via [`x402-fetch`](https://www.npmjs.com/package/x402-fetch) (EVM), [`@three-ws/x402-payment-modal`](https://www.npmjs.com/package/@three-ws/x402-payment-modal) (browser, both rails), or any x402 client. Solana wallets that sign serialized transactions can use this server's helper endpoints:
+- Both routes settle only after they answer below 400. A missing query or item id (400), an unknown item (404) or an eBay error (502) is not charged.
+- If settlement fails, you get a 402 and no artifact.
+
+| Rail | Network (default) | Asset | payTo |
+|---|---|---|---|
+| EVM | `eip155:84532` Base Sepolia (or `eip155:8453` Base with `NETWORK=base`) | USDC `0x036CbD53842c5426634e7929541eC2318f3dCF7e` (Base Sepolia) | `0x40252CFDF8B20Ed757D61ff157719F33Ec332402` |
+| Solana | `solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1` Devnet (mainnet `solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp` with `NETWORK=base`) | USDC `4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU` (Devnet) | `WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW` |
+
+One facilitator settles both rails: `https://x402.org/facilitator` on testnets, `https://facilitator.payai.network` on mainnet, unless the operator sets `FACILITATOR_URL`. `{BASE_URL}/.well-known/x402` lists the rails the running server accepts.
+
+Pay via [`@x402/fetch`](https://www.npmjs.com/package/@x402/fetch) with `ExactEvmScheme` (`@x402/evm`) or `ExactSvmScheme` (`@x402/svm`), [`@three-ws/x402-payment-modal`](https://www.npmjs.com/package/@three-ws/x402-payment-modal) (browser, both rails), or any x402 v2 client. v1 clients that send `X-PAYMENT` get a 402 asking for `PAYMENT-SIGNATURE`. Solana wallets that sign serialized transactions can use this server's helper endpoints:
 
 ```
 POST /api/x402-checkout?action=prepare   → unsigned SPL transfer for a chosen accept
-POST /api/x402-checkout?action=encode    → wraps your signed tx into an X-PAYMENT header
+POST /api/x402-checkout?action=encode    → wraps your signed tx into a PAYMENT-SIGNATURE value
 ```
 
-The Solana `extra.feePayer` sponsor pays the SOL network fee, so you need only USDC.
+The Solana `extra.feePayer` is the facilitator's fee payer; it pays the SOL network fee, so you need only USDC.
 
 ## Errors
 
@@ -201,8 +208,7 @@ The Solana `extra.feePayer` sponsor pays the SOL network fee, so you need only U
 | `item_not_found` | 404 | The item id does not exist in the active corpus |
 | `upstream_error` | 502 | The eBay API rejected the request or was unreachable |
 | `no_payment_rail` | 500 | Neither rail is configured on this instance |
-| `facilitator_unreachable` | 502 | The rail's facilitator could not be reached to verify |
-| `settlement_error` | 502 | Verified, but settlement failed — you were not charged |
+| `facilitator_unreachable` | 502 | The facilitator could not be reached to verify |
 
 ## Data source
 

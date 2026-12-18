@@ -1,6 +1,6 @@
 {
   "name": "x402-shop-scout",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "eBay listing search and is-this-a-deal verdicts for AI agents over x402, $0.002 per call in USDC on Solana or Base. Fixture data until eBay credentials are set.",
   "license": "Apache-2.0",
   "author": "nirholas <nichxbt@gmail.com>",
@@ -35,25 +35,27 @@
     "start": "node dist/server.js",
     "client": "tsx examples/agent-client.ts",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-transform-types --test tests/*.test.ts"
+    "test": "node --test tests/*.test.ts"
   },
   "dependencies": {
     "@solana/spl-token": "^0.4.9",
-    "@solana/web3.js": "^3.2.1",
+    "@solana/web3.js": "^1.99.0",
     "@three-ws/x402-payment-modal": "^1.2.1",
+    "@x402/core": "^2.34.0",
+    "@x402/evm": "^2.34.0",
+    "@x402/extensions": "^2.34.0",
+    "@x402/svm": "^2.34.0",
     "dotenv": "^18.0.10",
     "express": "^5.3.0",
-    "viem": "^2.58.10",
-    "x402": "^1.2.0",
-    "x402-express": "^1.2.0",
-    "x402-fetch": "^1.2.0"
+    "viem": "^2.58.10"
   },
   "devDependencies": {
     "@types/express": "^5.0.6",
     "@types/node": "^26.6.11",
+    "@x402/fetch": "^2.34.0",
+    "bigint-buffer": "file:vendor/bigint-buffer",
     "tsx": "^4.23.15",
-    "typescript": "^7.0.2",
-    "bigint-buffer": "file:vendor/bigint-buffer"
+    "typescript": "^7.0.2"
   },
   "engines": {
     "node": "^22.20.0 || >=24.5.0"

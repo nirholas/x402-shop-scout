@@ -13,6 +13,7 @@ import {
   type RoutePrices,
 } from "./payments.js";
 import { ROUTE_SCHEMAS } from "./schemas.js";
+import { facilitatorUrl, liveManifest } from "./x402.js";
 import { activeSource, dealCheck, searchListings } from "./service.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -42,9 +43,13 @@ app.get("/health", (_req, res) => {
   });
 });
 
-app.get("/.well-known/x402", (_req, res) => {
-  const manifest = JSON.parse(readFileSync(path.join(PUBLIC_DIR, ".well-known", "x402"), "utf8"));
-  res.type("application/json").json(manifest);
+// Discovery manifest with the live rails (networks, payTo, facilitator).
+const manifest = JSON.parse(readFileSync(path.join(PUBLIC_DIR, ".well-known", "x402"), "utf8")) as Record<
+  string,
+  unknown
+>;
+app.get("/.well-known/x402", async (_req, res) => {
+  res.type("application/json").send(JSON.stringify(await liveManifest(manifest), null, 2));
 });
 
 app.use(express.static(PUBLIC_DIR, { dotfiles: "allow" }));
@@ -82,10 +87,12 @@ app.get("/search", async (req, res) => {
 
 // eBay item ids contain `|` (e.g. `v1|110001|0`), so the id is the rest of the
 // path rather than a single segment — `/deal-check/v1|110001|0` works encoded or not.
-app.get("/deal-check/*", async (req, res) => {
+// Express 5 wildcards are named (`*itemId`) and arrive as decoded path segments;
+// the bare `*` of Express 4 made the server crash at startup.
+app.get("/deal-check{/*itemId}", async (req, res) => {
   try {
-    const rest = (req.params as unknown as Record<string, string>)["0"] ?? "";
-    const itemId = decodeURIComponent(rest);
+    const segments = (req.params as unknown as { itemId?: string[] }).itemId ?? [];
+    const itemId = segments.join("/");
     if (!itemId) {
       res.status(400).json({ error: "missing_item_id", message: "Provide an item id: /deal-check/<itemId>" });
       return;
@@ -107,8 +114,9 @@ app.listen(port, () => {
   console.log(`  data source: ${activeSource()}`);
   console.log("  payment rails:");
   for (const rail of activeRails()) {
-    console.log(`    ${rail.rail.padEnd(7)} ${rail.network.padEnd(14)} → ${rail.payTo}`);
+    console.log(`    ${rail.rail.padEnd(7)} ${rail.network.padEnd(40)} → ${rail.payTo}`);
   }
+  console.log(`  facilitator: ${facilitatorUrl()}`);
   if (usingSuiteDefaultPayTo()) {
     console.log(
       "  note: using suite default payTo — set PAY_TO_ADDRESS/SOLANA_PAY_TO_ADDRESS to receive funds yourself",

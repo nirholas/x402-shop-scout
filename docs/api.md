@@ -2,7 +2,7 @@
 
 Base URL: `http://localhost:4022` locally, or your deployment's origin.
 
-All paid routes answer `402` when called without an `X-PAYMENT` header, and the 402 body lists **both** payment rails. See [tutorial.md](tutorial.md) for the end-to-end flow and [agents.md](agents.md) for the agent integration.
+All paid routes answer `402` when called without a `PAYMENT-SIGNATURE` header. The service speaks x402 v2: the 402 carries the `PaymentRequired` object in the `PAYMENT-REQUIRED` header (base64) and as the body, and lists **both** payment rails. See [tutorial.md](tutorial.md) for the end-to-end flow and [agents.md](agents.md) for the agent integration.
 
 ---
 
@@ -27,7 +27,7 @@ curl -s 'http://localhost:4022/search?q=sony%20wh-1000xm5&limit=2'
 
 ### Response `200`
 
-normalized listings with price, shipping cost, condition, seller feedback, location and URL. The `payment` field mirrors the `X-PAYMENT-RESPONSE` header.
+normalized listings with price, shipping cost, condition, seller feedback, location and URL. The `payment` field is the payment the route was called with. This route settles only after it answers below 400, so its `transaction` is `null` here; the hash is in the `PAYMENT-RESPONSE` header. An error below is not charged.
 
 ```json
 {
@@ -85,8 +85,8 @@ normalized listings with price, shipping cost, condition, seller feedback, locat
   "payment": {
     "success": true,
     "rail": "evm",
-    "network": "base-sepolia",
-    "transaction": "0x9c1f…",
+    "network": "eip155:84532",
+    "transaction": null,
     "payer": "0xA11ce…",
     "amount": "2000",
     "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
@@ -123,7 +123,7 @@ curl -s 'http://localhost:4022/deal-check/v1%7C120002%7C0'
 
 ### Response `200`
 
-a verdict (`great-deal` … `overpriced`), the comparable sample, median/mean total cost, delta, percentage, and plain-English reasoning. The `payment` field mirrors the `X-PAYMENT-RESPONSE` header.
+a verdict (`great-deal` … `overpriced`), the comparable sample, median/mean total cost, delta, percentage, and plain-English reasoning. The `payment` field is the payment the route was called with. This route settles only after it answers below 400, so its `transaction` is `null` here; the hash is in the `PAYMENT-RESPONSE` header. An error below is not charged.
 
 ```json
 {
@@ -183,11 +183,11 @@ a verdict (`great-deal` … `overpriced`), the comparable sample, median/mean to
   "payment": {
     "success": true,
     "rail": "solana",
-    "network": "solana",
-    "transaction": "5xkQ…",
+    "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",
+    "transaction": null,
     "payer": "9wFh…",
     "amount": "2000",
-    "asset": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    "asset": "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU",
     "resource": "http://localhost:4022/deal-check/v1|120002|0"
   }
 }
@@ -209,15 +209,15 @@ a verdict (`great-deal` … `overpriced`), the comparable sample, median/mean to
   "service": "x402-shop-scout",
   "source": "fixture",
   "rails": [
-    { "rail": "evm", "network": "base-sepolia" },
-    { "rail": "solana", "network": "solana" }
+    { "rail": "evm", "network": "eip155:84532" },
+    { "rail": "solana", "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1" }
   ]
 }
 ```
 
 ### `GET /.well-known/x402`
 
-The discovery manifest. Every resource entry carries its price and an `accepts` array with both rails. This is what [x402scan.com](https://x402scan.com), the x402 Bazaar and [agentic.market](https://agentic.market) index.
+The discovery manifest, built from the running server's config. Every resource entry carries its price and an `accepts` array with both rails (CAIP-2 networks). This is what [x402scan.com](https://x402scan.com), the x402 Bazaar and [agentic.market](https://agentic.market) index.
 
 ---
 
@@ -225,19 +225,22 @@ The discovery manifest. Every resource entry carries its price and an `accepts` 
 
 ```json
 {
-  "x402Version": 1,
-  "error": "X-PAYMENT header is required",
+  "x402Version": 2,
+  "error": "PAYMENT-SIGNATURE header is required",
+  "resource": {
+    "url": "http://localhost:4022/search",
+    "description": "Live eBay marketplace listings for a search term",
+    "mimeType": "application/json",
+    "serviceName": "x402-shop-scout"
+  },
   "accepts": [
     {
       "scheme": "exact",
-      "network": "base-sepolia",
-      "maxAmountRequired": "2000",
-      "resource": "http://localhost:4022/search",
-      "description": "Search live marketplace listings with prices, shipping, condition and seller reputation.",
-      "mimeType": "application/json",
-      "payTo": "0x40252CFDF8B20Ed757D61ff157719F33Ec332402",
-      "maxTimeoutSeconds": 60,
+      "network": "eip155:84532",
+      "amount": "2000",
       "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+      "payTo": "0x40252CFDF8B20Ed757D61ff157719F33Ec332402",
+      "maxTimeoutSeconds": 120,
       "extra": {
         "name": "USDC",
         "version": "2"
@@ -245,45 +248,40 @@ The discovery manifest. Every resource entry carries its price and an `accepts` 
     },
     {
       "scheme": "exact",
-      "network": "solana",
-      "maxAmountRequired": "2000",
-      "resource": "http://localhost:4022/search",
-      "description": "Search live marketplace listings with prices, shipping, condition and seller reputation.",
-      "mimeType": "application/json",
+      "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",
+      "amount": "2000",
+      "asset": "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU",
       "payTo": "WwwuGbqHrwF5RG89KhUbmRWEvjnRH9k5kVM5p7T3WwW",
-      "maxTimeoutSeconds": 60,
-      "asset": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "maxTimeoutSeconds": 120,
       "extra": {
-        "name": "USD Coin",
-        "decimals": 6,
-        "feePayer": "2wKupLR9q6wXYppw8Gr2NvWxKBUqm4PPJKkQfoxHDBg4",
-        "amount": "2000"
+        "feePayer": "<the facilitator's fee payer>"
       }
     }
-  ]
+  ],
+  "extensions": { "bazaar": { "info": { "input": { … }, "output": { … } }, "schema": { … } } }
 }
 ```
+
+The `PAYMENT-REQUIRED` header is the base64 of the same object. Networks are CAIP-2 ids: `eip155:84532` is Base Sepolia and `solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1` is Solana Devnet (the defaults); with `NETWORK=base` they are `eip155:8453` and `solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp`. `extensions.bazaar` describes how to call the route and what it returns.
 
 Amounts are USDC atomic units (6 decimals): `"2000"` is `$0.002`.
 
 ## Settlement receipt
 
-Successful paid responses carry `X-PAYMENT-RESPONSE`, base64 JSON:
+Successful paid responses carry `PAYMENT-RESPONSE`, the facilitator's settlement as base64 JSON:
 
 ```json
 {
   "success": true,
-  "rail": "evm",
-  "network": "base-sepolia",
   "transaction": "0x…",
-  "payer": "0x…",
-  "amount": "2000",
-  "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
-  "resource": "http://localhost:4022/search"
+  "network": "eip155:84532",
+  "payer": "0x…"
 }
 ```
 
-The same object is echoed in the response body's `payment` field, so an agent that only reads JSON still gets its receipt.
+The response body's `payment` field holds the payment as the route saw it (`rail`, `network`, `payer`, `amount`, `asset`, `resource`, `transaction`). On routes that settle after answering, its `transaction` is `null`.
+
+If settlement fails, the answer is a 402 (with the failed settlement in `PAYMENT-RESPONSE`) and no artifact.
 
 ## Error codes
 
@@ -294,5 +292,4 @@ The same object is echoed in the response body's `payment` field, so an agent th
 | `item_not_found` | 404 | The item id does not exist in the active corpus |
 | `upstream_error` | 502 | The eBay API rejected the request or was unreachable |
 | `no_payment_rail` | 500 | Neither rail is configured on this instance |
-| `facilitator_unreachable` | 502 | The rail's facilitator could not be reached to verify the payment |
-| `settlement_error` | 502 | The payment verified but settlement failed — you were not charged |
+| `facilitator_unreachable` | 502 | The facilitator could not be reached to verify the payment |

@@ -68,7 +68,7 @@
   <p class="tagline">
     Live marketplace intelligence over eBay Browse — listings search and is-this-a-deal verdicts.
     Every paid route answers an unpaid request with <code>402</code>, then returns the purchased
-    artifact in the body of the same request once you retry with an <code>X-PAYMENT</code> header.
+    artifact in the body of the same request once you retry with a <code>PAYMENT-SIGNATURE</code> header.
   </p>
   <p>
     <a href="/openapi.json">OpenAPI</a> ·
@@ -102,11 +102,11 @@
 
 <section>
   <h2>Pay for one call</h2>
-  <pre><code>curl -s "$BASE/search?q=airpods%20pro"        # 402 + accepts[] (Base and Solana)
-npx x402-fetch "$BASE/search?q=airpods%20pro"  # pays, retries, prints the listings</code></pre>
+  <pre><code>curl -s "$BASE/search?q=airpods%20pro"        # 402 + PAYMENT-REQUIRED (Base and Solana)
+PRIVATE_KEY=0x… npm run client                 # pays with @x402/fetch, retries, prints the listings</code></pre>
   <p>
     The 402 challenge carries the call schema for the route it guards
-    (<code>accepts[].outputSchema.input</code> / <code>.output</code>), so an agent that has never
+    (<code>extensions.bazaar</code>: input and output), so an agent that has never
     read this page can still invoke the endpoint correctly.
   </p>
 </section>
@@ -115,13 +115,13 @@ npx x402-fetch "$BASE/search?q=airpods%20pro"  # pays, retries, prints the listi
   <h2>Payment</h2>
   <ul>
     <li>USDC on <strong>Base</strong> (EIP-3009) or <strong>Solana</strong> (SPL transfer, facilitator-sponsored fees) — your wallet picks the rail.</li>
-    <li>Charged per request. No account, no API key, no subscription.</li>
-    <li>Settlement receipt returns in the <code>X-PAYMENT-RESPONSE</code> header and in the response body.</li>
+    <li>Charged per request. No account, no API key, no subscription. A call is settled only if it answers below 400, so errors are not charged.</li>
+    <li>Settlement receipt returns in the <code>PAYMENT-RESPONSE</code> header; the response body carries the payment under <code>payment</code>.</li>
   </ul>
 </section>
 
 <footer>
-  x402-shop-scout · speaks x402 v1 · <a href="https://github.com/nirholas/x402-shop-scout">github.com/nirholas/x402-shop-scout</a>
+  x402-shop-scout · speaks x402 v2 · <a href="https://github.com/nirholas/x402-shop-scout">github.com/nirholas/x402-shop-scout</a>
 </footer>
 
 </div>
